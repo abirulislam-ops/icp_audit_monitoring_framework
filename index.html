@@ -88,6 +88,12 @@ main{max-width:1280px;margin:0 auto;padding:26px 28px 80px}
 .bar .track{flex:1;height:8px;background:#0c1526;border-radius:6px;overflow:hidden}
 .bar .fill{height:100%;border-radius:6px}
 .bar .val{width:38px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.prog{margin-top:13px}
+.prog-head{display:flex;justify-content:space-between;align-items:baseline;font-size:11.5px;color:var(--muted);margin-bottom:5px}
+.prog-head b{color:var(--ink);font-size:14px}
+.prog-track{height:9px;background:#0c1526;border-radius:6px;overflow:hidden}
+.prog-fill{height:100%;border-radius:6px;background:linear-gradient(90deg,var(--accent2),var(--accent));transition:width .3s}
+.prog-sub{margin-top:5px;font-size:11px;color:var(--muted2)}
 .sbu .foot{display:flex;justify-content:space-between;align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
 .counts{display:flex;gap:6px;flex-wrap:wrap}
 .counts span{font-size:11px;padding:2px 8px;border-radius:20px;border:1px solid var(--line);color:var(--muted)}
@@ -117,6 +123,8 @@ main{max-width:1280px;margin:0 auto;padding:26px 28px 80px}
 .sec-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px;margin-bottom:18px}
 .sec-card h2{font-size:16px;font-weight:700;margin-bottom:4px;display:flex;align-items:center;gap:8px}
 .sec-card h2 img{height:26px;width:auto;max-width:130px;object-fit:contain;background:#fff;border-radius:7px;padding:3px;flex-shrink:0}
+td .logo-inline{display:inline-flex;align-items:center;vertical-align:middle;margin-right:7px}
+td .logo-inline img{height:22px;width:auto;max-width:96px;object-fit:contain;background:#fff;border-radius:5px;padding:2px}
 .sec-card h2 .n{font-size:11px;background:var(--accent);color:#04211d;border-radius:20px;padding:1px 8px;font-weight:700}
 .sec-card .hint{color:var(--muted);font-size:12.5px;margin-bottom:16px}
 .verdict-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:6px 0 14px}
@@ -199,7 +207,7 @@ footer{color:var(--muted2);font-size:12px;text-align:center;padding:30px 20px;bo
       <button id="nbOverview" onclick="go('overview')">Overview</button>
       <button id="nbActions" onclick="go('actions')">Action Tracker <span class="cnt" id="acnt">0</span></button>
       <button id="nbSteps" onclick="go('steps')">Marketing Step Tracker</button>
-      <button id="nbKpi" onclick="go('kpi')">Brand KPI Tracker</button>
+      <button id="nbKpi" onclick="go('kpi')">KPI Tracker</button>
     </div>
     <div class="meta">Period Jan–Jun 2027<br/><span id="clock"></span></div>
   </div>
@@ -1024,6 +1032,7 @@ let view = {page:"overview", sbu:null};
 let filters = {sbu:"all", status:"all", pri:"all", cat:"all", q:""};
 let stepSbu = "ael";
 let kpiBrand = "all";
+let kpiTab = "brand";
 
 function allActions(){ return SBUS.flatMap(s => s.actions.map(a => ({...a, _sbu:s.id, _sbuName:s.short, _color:s.icon}))); }
 function statusOf(id){ return (STATE.statuses && STATE.statuses[id]) ? STATE.statuses[id] : {status:"Not Started", note:""}; }
@@ -1051,7 +1060,7 @@ function render(){
   else if(view.page==="sbu") m.innerHTML = renderSbu(view.sbu);
   else if(view.page==="actions") m.innerHTML = renderActions();
   else if(view.page==="steps") m.innerHTML = renderMarketingSteps();
-  else if(view.page==="kpi") m.innerHTML = renderBrandKpis();
+  else if(view.page==="kpi") m.innerHTML = renderKpis();
   document.getElementById("nbOverview").classList.toggle("active", view.page!=="actions" && view.page!=="steps" && view.page!=="kpi");
   document.getElementById("nbActions").classList.toggle("active", view.page==="actions");
   document.getElementById("nbSteps").classList.toggle("active", view.page==="steps");
@@ -1064,11 +1073,17 @@ function renderOverview(){
   const c = countBy(null);
   const sbus = SBUS.map(s => {
     const sc = countBy(s.id);
+    const ex = sbuExecution(s.id);
     return `<div class="sbu" onclick="go('sbu','${s.id}')">
       <div class="top"><div class="ic">${iconFor(s)}</div><span class="pill ${s.verdict==="Ahead of plan"?"go":"verdict"}">${s.verdict}</span></div>
       <h3>${esc(s.name)}</h3><div class="sec">${esc(s.sector)}</div>
       <div class="target">Target <b>${esc(s.target)}</b> · ${esc(s.period)}</div>
       <div class="bars">${s.scores.map(g=>`<div class="bar"><span class="lbl">${esc(g.label)}</span><div class="track"><div class="fill" style="width:${g.over?100:Math.min(100,+g.value)}%;background:${barColor(g.value)}"></div></div><span class="val">${g.value}</span></div>`).join("")}</div>
+      <div class="prog">
+        <div class="prog-head"><span>Execution · actions + steps</span><b>${ex.pct}%</b></div>
+        <div class="prog-track"><div class="prog-fill" style="width:${ex.pct}%;background:${barColor(ex.pct)}"></div></div>
+        <div class="prog-sub">${ex.doneA}/${ex.totA} actions · ${ex.covS}/16 steps</div>
+      </div>
       <div class="foot">
         <div class="counts"><span style="color:var(--green)">${sc.done} done</span><span style="color:var(--amber)">${sc.prog} in-progress</span><span>${sc.open} open</span></div>
         <span style="color:var(--muted);font-size:12px">→</span>
@@ -1256,39 +1271,107 @@ function renderMarketingSteps(){
   </div>`;
 }
 function setKpi(b){ kpiBrand = b; render(); }
-function achTone(v){ const n = parseFloat(String(v).replace(/[%,]/g,'')); if(isNaN(n)) return "keep"; const frac = Math.abs(n) > 10 ? n/100 : n; if(frac >= 0.98) return "go"; if(frac >= 0.75) return "sharpen"; return "fix"; }
-function fmtAch(v){ const n = parseFloat(String(v).replace(/[%,]/g,'')); if(isNaN(n)) return String(v); const frac = Math.abs(n) > 10 ? n : n*100; return frac.toFixed(0) + "%"; }
-function renderBrandKpis(){
+function setKpiTab(t){ kpiTab = t; render(); }
+function setManual(idx, v){ if(!STATE.manual) STATE.manual = {}; STATE.manual["kpi"+idx] = v; saveState(STATE); }
+function pctTone(p){ return p>=80?"go":(p>=50?"sharpen":"fix"); }
+function brandSbuId(b){
+  const map = {"AEL":"ael","AKIJ Agro Feed Ltd.":"feed","Akij Mediplex Limited":"mediplex","Akij Air Service Ltd":"akijair","Akij Cement Company":"dmt","Akij Ready Mix Concrete":"dmt","AKIJ Resource":"all"};
+  return map[b] || null;
+}
+function sbuExecution(sbuId){
+  if(sbuId==="all"){
+    let done=0, tot=0, doneA=0, totA=0, covS=0, totS=0;
+    SBUS.forEach(s=>{ const p=sbuExecution(s.id); done+=p.done; tot+=p.tot; doneA+=p.doneA; totA+=p.totA; covS+=p.covS; totS+=p.totS; });
+    return {done, tot, doneA, totA, covS, totS, pct: tot?Math.round(done/tot*100):0};
+  }
+  const s = SBUS.find(x=>x.id===sbuId);
+  if(!s) return null;
+  const totA = s.actions.length;
+  const doneA = s.actions.filter(a=>statusOf(a.id).status==="Done").length;
+  const cov = STEPC[s.id]||"";
+  let covS = 0;
+  for(let i=0;i<16;i++){ if(cov[i]==="C" || statusOf(s.id+"-step"+(i+1)).status==="Done") covS++; }
+  const done = doneA + covS, tot = totA + 16;
+  return {done, tot, doneA, totA, covS, totS:16, pct: tot?Math.round(done/tot*100):0};
+}
+function goActions(sbuId){ filters.sbu = sbuId; view.page = "actions"; render(); window.scrollTo(0,0); }
+function goSteps(sbuId){ stepSbu = sbuId; view.page = "steps"; render(); window.scrollTo(0,0); }
+function isExec(k){
+  const name = (k.k + " " + k.o).toLowerCase();
+  const outcome = ["revenue","roi","roas","market share","retention","visibility","reach","engagement","follower","growth","satisfaction","csat","lead","conversion","referral"];
+  return !outcome.some(w => name.includes(w));
+}
+function gateScore(s, which){
+  const g = (s.scores||[]).find(x=>x.label.toLowerCase().includes(which));
+  return g ? g.value : null;
+}
+function renderKpis(){
+  return `<div class="crumb"><b onclick="go('overview')">Overview</b> / KPI Tracker</div>
+  <div class="hero"><div><h1>KPI Tracker</h1><div class="lead">Marketing KPIs linked to the ICP audit actions and 16-step journey — achievement progresses as actions and steps are completed.</div></div></div>
+  <div class="chip-row" style="margin-bottom:16px">
+    <span class="fchip ${kpiTab==='brand'?'on':''}" onclick="setKpiTab('brand')">Brand KPI Tracker</span>
+    <span class="fchip ${kpiTab==='icp'?'on':''}" onclick="setKpiTab('icp')">ICP Audit KPI Tracker</span>
+  </div>
+  ${kpiTab==='brand' ? renderBrandKpiTab() : renderIcpKpiTab()}`;
+}
+function renderBrandKpiTab(){
   const brands = [...new Set(KPIS.map(k=>k.b))];
-  const list = kpiBrand==="all" ? KPIS : KPIS.filter(k=>k.b===kpiBrand);
-  const emps = new Set(list.map(k=>k.e));
-  const ach = list.map(k=>parseFloat(String(k.g))).filter(n=>!isNaN(n));
-  const avgAch = ach.length ? ach.reduce((a,b)=>a+b,0)/ach.length : 0;
-  const avgFrac = avgAch > 10 ? avgAch/100 : avgAch;
-  const rows = list.map(k=>{
-    const tone = achTone(k.g);
-    return `<tr>
+  const rows = [];
+  let shown = 0; const emps = new Set();
+  for(let idx=0; idx<KPIS.length; idx++){
+    const k = KPIS[idx];
+    if(kpiBrand!=="all" && k.b!==kpiBrand) continue;
+    shown++; emps.add(k.e);
+    const sbuId = brandSbuId(k.b);
+    const exec = sbuId ? sbuExecution(sbuId) : null;
+    const auto = !!(exec && isExec(k));
+    const mid = "kpi"+idx;
+    const man = (STATE.manual && STATE.manual[mid]) || "";
+    const achCell = !exec ? '<span style="color:var(--muted2)">—</span>'
+      : auto ? `<div><span class="pill ${pctTone(exec.pct)}">${exec.pct}%</span> <span style="color:var(--muted2);font-size:10px">auto</span></div>
+          <div style="margin-top:6px;font-size:11px;color:var(--muted);white-space:nowrap">↳ <span class="tab-link" onclick="goActions('${sbuId}')">${exec.doneA}/${exec.totA} actions</span> · <span class="tab-link" onclick="goSteps('${sbuId}')">${exec.covS}/${exec.totS} steps</span></div>`
+      : `<input class="note" style="width:72px" value="${esc(man)}" placeholder="%" title="Manual achievement (enter %)" onchange="setManual(${idx},this.value)">`;
+    rows.push(`<tr>
       <td style="white-space:nowrap">${esc(k.b)}</td>
       <td><b>${esc(k.e)}</b><div style="color:var(--muted);font-size:11.5px">${esc(k.r)}</div></td>
       <td>${esc(k.k)}<div style="color:var(--muted);font-size:11px;margin-top:2px">${esc(k.o)}</div></td>
       <td><span class="cat ICP">${esc(k.p)}</span></td>
       <td class="num">${esc(k.w)}</td>
       <td class="num">${esc(k.t)}</td>
-      <td class="num">${esc(k.a)}</td>
-      <td class="num"><span class="pill ${tone}">${fmtAch(k.g)}</span></td>
-      <td class="num">${esc(k.s)}</td>
+      <td style="color:var(--muted);font-size:11px;max-width:240px">${esc(k.d)}</td>
+      <td style="min-width:112px">${achCell}</td>
+    </tr>`);
+  }
+  return `<div class="sec-card"><h2>${kpiBrand==='all'?'All brands':esc(kpiBrand)} — KPI definitions</h2>
+    <div class="hint">Source: MKTG-KPI-JULY'26.xlsx (weightage & target only — achievements are not pre-filled). <b>Auto</b> = execution KPIs driven live by that brand's actions + steps. <b>Manual</b> = outcome KPIs (revenue / ROI / market share / retention) entered by hand.</div>
+    <div class="verdict-row" style="margin-bottom:12px"><span class="pill go">${shown} KPIs</span><span class="pill keep">${emps.size} people</span></div>
+    <div class="chip-row">
+      <span class="fchip ${kpiBrand==='all'?'on':''}" onclick="setKpi('all')">All brands</span>
+      ${brands.map(b=>`<span class="fchip ${kpiBrand===b?'on':''}" onclick="setKpi('${esc(b).replace(/'/g,"&#39;")}')">${esc(b)}</span>`).join("")}
+    </div>
+    <div class="tbl-wrap stage-table"><table><thead><tr><th>Brand</th><th>Employee / Role</th><th>KPI & objective</th><th>BSC</th><th>Weight</th><th>Target</th><th>Driver</th><th>Achievement</th></tr></thead><tbody>${rows}</tbody></table></div>
+  </div>`;
+}
+function renderIcpKpiTab(){
+  const rows = SBUS.map(s=>{
+    const ex = sbuExecution(s.id);
+    const dg = gateScore(s,"digital");
+    const pg = gateScore(s,"physical");
+    const gCell = v => v==null ? '<span style="color:var(--muted2)">—</span>' : `<span class="pill ${v>=80?'go':v>=40?'sharpen':'fix'}">${v}</span>`;
+    return `<tr>
+      <td style="white-space:nowrap"><span class="logo-inline">${iconFor(s)}</span>${esc(s.short)}</td>
+      <td class="num">${gCell(dg)}</td>
+      <td class="num">${gCell(pg)}</td>
+      <td class="num">${ex.doneA}/${ex.totA}</td>
+      <td class="num">${ex.covS}/16</td>
+      <td class="num"><span class="pill ${pctTone(ex.pct)}">${ex.pct}%</span></td>
+      <td><span class="pill verdict">${esc(s.verdict)}</span></td>
+      <td class="num" style="color:var(--muted)">${esc(s.target)}</td>
     </tr>`;
   }).join("");
-  return `<div class="crumb"><b onclick="go('overview')">Overview</b> / Brand KPI Tracker</div>
-  <div class="hero"><div><h1>Brand KPI Tracker</h1><div class="lead">Marketing team KPIs by brand — July 2026 target vs actual, achievement and weighted score.</div></div>
-    <div class="verdict-row"><span class="pill go">${list.length} KPIs</span><span class="pill keep">${emps.size} people</span><span class="pill ${avgFrac>=0.9?'go':avgFrac>=0.75?'sharpen':'fix'}">${Math.round(avgFrac*100)}% avg achievement</span></div></div>
-  <div class="chip-row">
-    <span class="fchip ${kpiBrand==='all'?'on':''}" onclick="setKpi('all')">All brands</span>
-    ${brands.map(b=>`<span class="fchip ${kpiBrand===b?'on':''}" onclick="setKpi('${esc(b).replace(/'/g,"&#39;")}')">${esc(b)}</span>`).join("")}
-  </div>
-  <div class="sec-card"><h2>${kpiBrand==='all'?'All brands':esc(kpiBrand)} — KPI list</h2>
-    <div class="hint">Source: MKTG-KPI-JULY'26.xlsx. Achievement colour: green = met/exceeded, amber = ≥75%, red = below 75%.</div>
-    <div class="tbl-wrap stage-table"><table><thead><tr><th>Brand</th><th>Employee / Role</th><th>KPI & objective</th><th>BSC</th><th>Weight</th><th>Target</th><th>Actual</th><th>Achievement</th><th>Score</th></tr></thead><tbody>${rows}</tbody></table></div>
+  return `<div class="sec-card"><h2>ICP Audit KPIs — all SBUs</h2>
+    <div class="hint">Execution % = (done actions + covered steps) ÷ (total actions + 16 steps). Gate scores are the audit baseline. Actions and steps update live from the Action Tracker and Marketing Step Tracker — mark them Done / Covered and the KPIs progress.</div>
+    <div class="tbl-wrap stage-table"><table><thead><tr><th>SBU</th><th>Digital Gate</th><th>Physical Gate</th><th>Actions (done / total)</th><th>Steps (covered / 16)</th><th>Execution %</th><th>Verdict</th><th>Target</th></tr></thead><tbody>${rows}</tbody></table></div>
   </div>`;
 }
 
